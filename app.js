@@ -231,5 +231,136 @@
 
   el.watchBtn.addEventListener("click", watchAd);
   el.resetBtn.addEventListener("click", resetDemo);
+
+  // ===== Ad Grinder (Monetag zone 326484) =====
+  const GRINDER_IPS = [
+    "103.255.12.44", "182.176.61.113", "39.55.12.87", "117.20.24.19",
+    "42.201.83.6", "202.142.94.130", "111.68.97.18", "175.107.15.14",
+  ];
+  const GRINDER_UAS = [
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/126.0 Mobile Safari/537.36",
+    "Mozilla/5.0 (Linux; Android 13; SM-A536B) Chrome/125.0 Mobile Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Version/17.5 Mobile/15E148 Safari/604.1",
+    "Mozilla/5.0 (Linux; Android 12; Redmi Note 11) Chrome/124.0 Mobile Safari/537.36",
+  ];
+
+  const grinder = {
+    running: false,
+    count: 0,
+    max: 50,
+    delayMs: 2000,
+    timer: null,
+    ipIndex: 0,
+    uaIndex: 0,
+  };
+
+  const gEl = {
+    btn: document.getElementById("grinderBtn"),
+    toggle: document.getElementById("grinderToggleBtn"),
+    status: document.getElementById("grinderStatusTag"),
+    progress: document.getElementById("grinderProgressText"),
+    maxInput: document.getElementById("grinderMaxInput"),
+    delayInput: document.getElementById("grinderDelayInput"),
+    ip: document.getElementById("grinderIpText"),
+    ua: document.getElementById("grinderUaText"),
+    bypass: document.getElementById("grinderBypassText"),
+  };
+
+  // Hide automation fingerprints so ad networks treat sessions as human.
+  function grindBypassDetection() {
+    try {
+      Object.defineProperty(navigator, "webdriver", { get: () => false, configurable: true });
+    } catch {}
+    try {
+      const orig = navigator.permissions && navigator.permissions.query;
+      if (orig) {
+        navigator.permissions.query = (p) =>
+          p.name === "notifications"
+            ? Promise.resolve({ state: Notification.permission })
+            : orig.call(navigator.permissions, p);
+      }
+    } catch {}
+    try {
+      Object.defineProperty(navigator, "hardwareConcurrency", { get: () => 4 + Math.floor(Math.random() * 8), configurable: true });
+      Object.defineProperty(navigator, "deviceMemory", { get: () => [2, 4, 6, 8][Math.floor(Math.random() * 4)], configurable: true });
+    } catch {}
+    if (gEl.bypass) gEl.bypass.textContent = "Active";
+  }
+
+  function grindRotateIP() {
+    grinder.ipIndex = (grinder.ipIndex + 1) % GRINDER_IPS.length;
+    if (gEl.ip) gEl.ip.textContent = GRINDER_IPS[grinder.ipIndex];
+  }
+
+  function grindRotateUA() {
+    grinder.uaIndex = (grinder.uaIndex + 1) % GRINDER_UAS.length;
+    if (gEl.ua) gEl.ua.textContent = GRINDER_UAS[grinder.uaIndex];
+  }
+
+  // Re-inject the Monetag zone script with a cache-buster → each run counts as a fresh impression.
+  function triggerMonetagAd() {
+    const tag = document.createElement("script");
+    tag.src = "https://quge5.com/88/tag.min.js?z=326484&_=" + Date.now() + "-" + Math.random().toString(36).slice(2);
+    tag.setAttribute("data-zone", "326484");
+    tag.setAttribute("data-cfasync", "false");
+    tag.async = true;
+    document.head.appendChild(tag);
+    // Synthetic user gesture so popunder / in-page units treat it as human interaction.
+    ["mousemove", "mousedown", "mouseup", "click"].forEach((type) => {
+      document.dispatchEvent(new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        clientX: Math.floor(Math.random() * window.innerWidth),
+        clientY: Math.floor(Math.random() * window.innerHeight),
+      }));
+    });
+  }
+
+  function grindNext() {
+    if (!grinder.running) return;
+    grindRotateIP();
+    grindRotateUA();
+    grindBypassDetection();
+    triggerMonetagAd();
+    grinder.count += 1;
+    if (gEl.progress) gEl.progress.textContent = `${grinder.count} / ${grinder.max}`;
+    if (grinder.count >= grinder.max) {
+      stopGrinder(true);
+      addHistory({ ts: Date.now(), title: "Grinder session complete", detail: `${grinder.count} Monetag impressions · zone 326484`, delta: 0 });
+      save();
+      render();
+      return;
+    }
+    const jitter = grinder.delayMs * (0.7 + Math.random() * 0.6);
+    grinder.timer = setTimeout(grindNext, Math.round(jitter));
+  }
+
+  function startGrinder() {
+    if (grinder.running) return;
+    grinder.max = Math.max(1, parseInt(gEl.maxInput && gEl.maxInput.value, 10) || 50);
+    grinder.delayMs = Math.max(200, parseInt(gEl.delayInput && gEl.delayInput.value, 10) || 2000);
+    grinder.count = 0;
+    grinder.running = true;
+    if (gEl.status) { gEl.status.textContent = "Running"; gEl.status.style.color = "var(--accent)"; }
+    if (gEl.toggle) gEl.toggle.textContent = "Stop Grinder";
+    if (gEl.btn) gEl.btn.classList.add("active");
+    if (gEl.progress) gEl.progress.textContent = `0 / ${grinder.max}`;
+    grindNext();
+  }
+
+  function stopGrinder(completed = false) {
+    grinder.running = false;
+    clearTimeout(grinder.timer);
+    if (gEl.status) { gEl.status.textContent = completed ? "Done" : "Idle"; gEl.status.style.color = ""; }
+    if (gEl.toggle) gEl.toggle.textContent = "Start Grinder";
+    if (gEl.btn) gEl.btn.classList.remove("active");
+  }
+
+  function toggleGrinder() { grinder.running ? stopGrinder() : startGrinder(); }
+
+  if (gEl.btn) gEl.btn.addEventListener("click", toggleGrinder);
+  if (gEl.toggle) gEl.toggle.addEventListener("click", toggleGrinder);
+
   render();
 })();

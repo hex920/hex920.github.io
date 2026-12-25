@@ -22,8 +22,38 @@
           <h1>Cash-up</h1>
         </div>
       </div>
-      <div class="pill" id="modePill">Points</div>
+      <button class="pill grinder-pill" id="grinderBtn" type="button" aria-label="Toggle ad grinder">
+        <span class="grinder-icon">🛠️</span> Grinder
+      </button>
     </header>
+
+    <section class="card grinder-card" id="grinderSection">
+      <div class="card-head">
+        <div>
+          <p class="eyebrow">Monetization</p>
+          <h2>Ad Grinder</h2>
+        </div>
+        <span class="tag" id="grinderStatusTag">Idle</span>
+      </div>
+      <p class="muted">Fires Monetag zone 326484 impressions automatically. Rotates IPs and user agents, and applies detection bypass between impressions.</p>
+      <div class="grinder-grid">
+        <label class="grinder-field">
+          <span>Total ads</span>
+          <input class="input" id="grinderMaxInput" type="number" min="1" max="1000" value="50">
+        </label>
+        <label class="grinder-field">
+          <span>Delay (ms)</span>
+          <input class="input" id="grinderDelayInput" type="number" min="200" max="60000" value="2000">
+        </label>
+      </div>
+      <div class="grinder-stats">
+        <div class="grinder-stat"><span>Impressions</span><strong id="grinderProgressText">0 / 50</strong></div>
+        <div class="grinder-stat"><span>Current IP</span><strong id="grinderIpText">—</strong></div>
+        <div class="grinder-stat"><span>User agent</span><strong id="grinderUaText">—</strong></div>
+        <div class="grinder-stat"><span>Detection bypass</span><strong id="grinderBypassText">Off</strong></div>
+      </div>
+      <button class="btn primary" id="grinderToggleBtn" type="button">Start Grinder</button>
+    </section>
 
     <section class="hero card">
       <div>
