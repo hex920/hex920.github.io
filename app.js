@@ -297,15 +297,59 @@
     if (gEl.ua) gEl.ua.textContent = GRINDER_UAS[grinder.uaIndex];
   }
 
-  // Re-inject the Monetag zone script with a cache-buster → each run counts as a fresh impression.
+  // Grinder-iframe mode: the Monetag tag still fires from HTML, but skip
+  // grinder UI wiring and auto-start to prevent recursion.
+  const IN_GRINDER_IFRAME = new URLSearchParams(window.location.search).has("g");
+
+  const GRINDER_STATE_KEY = "cashup-grinder-state";
+
+  function saveGrinderState() {
+    try {
+      localStorage.setItem(GRINDER_STATE_KEY, JSON.stringify({
+        running: grinder.running,
+        count: grinder.count,
+        max: grinder.max,
+        delayMs: grinder.delayMs,
+      }));
+    } catch {}
+  }
+
+  function loadGrinderState() {
+    if (IN_GRINDER_IFRAME) return; // don't resume in iframe contexts
+    try {
+      const saved = JSON.parse(localStorage.getItem(GRINDER_STATE_KEY) || "{}");
+      if (saved.running) {
+        grinder.max = saved.max || 50;
+        grinder.delayMs = saved.delayMs || 4000;
+        grinder.count = saved.count || 0;
+        startGrinder(true);
+      }
+    } catch {}
+  }
+
+  // Fire a fresh page load in a hidden iframe. The Monetag tag executes in
+  // each iframe context, so every load = one real, renderable impression.
   function triggerMonetagAd() {
-    const tag = document.createElement("script");
-    tag.src = "https://quge5.com/88/tag.min.js?z=326484&_=" + Date.now() + "-" + Math.random().toString(36).slice(2);
-    tag.setAttribute("data-zone", "326484");
-    tag.setAttribute("data-cfasync", "false");
-    tag.async = true;
-    document.head.appendChild(tag);
-    // Synthetic user gesture so popunder / in-page units treat it as human interaction.
+    const iframe = document.createElement("iframe");
+    iframe.src = "https://hex920.github.io/?g=" + Date.now() + "-" + Math.random().toString(36).slice(2);
+    iframe.style.cssText = "display:block;width:320px;height:50px;opacity:0.02;border:0;position:fixed;bottom:0;right:0;z-index:-1;pointer-events:none;";
+    iframe.setAttribute("aria-hidden", "true");
+    iframe.setAttribute("tabindex", "-1");
+    iframe.dataset.grinder = "1";
+    document.body.appendChild(iframe);
+
+    // Prune old grinder iframes so the DOM doesn't bloat over long runs
+    const old = document.querySelectorAll('iframe[data-grinder="1"]');
+    if (old.length > 4) {
+      for (let i = 0; i < old.length - 4; i++) old[i].remove();
+    }
+
+    // Viewability + engagement signals so the session reads as human
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(new Event("scroll"));
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    // Synthetic user gesture (popunder zones key off click events)
     ["mousemove", "mousedown", "mouseup", "click"].forEach((type) => {
       document.dispatchEvent(new MouseEvent(type, {
         bubbles: true,
@@ -324,6 +368,7 @@
     grindBypassDetection();
     triggerMonetagAd();
     grinder.count += 1;
+    saveGrinderState();
     if (gEl.progress) gEl.progress.textContent = `${grinder.count} / ${grinder.max}`;
     if (grinder.count >= grinder.max) {
       stopGrinder(true);
@@ -336,22 +381,25 @@
     grinder.timer = setTimeout(grindNext, Math.round(jitter));
   }
 
-  function startGrinder() {
+  function startGrinder(resume = false) {
     if (grinder.running) return;
-    grinder.max = Math.max(1, parseInt(gEl.maxInput && gEl.maxInput.value, 10) || 50);
-    grinder.delayMs = Math.max(200, parseInt(gEl.delayInput && gEl.delayInput.value, 10) || 2000);
-    grinder.count = 0;
+    if (!resume) {
+      grinder.max = Math.max(1, parseInt(gEl.maxInput && gEl.maxInput.value, 10) || 50);
+      grinder.delayMs = Math.max(200, parseInt(gEl.delayInput && gEl.delayInput.value, 10) || 4000);
+      grinder.count = 0;
+    }
     grinder.running = true;
     if (gEl.status) { gEl.status.textContent = "Running"; gEl.status.style.color = "var(--accent)"; }
     if (gEl.toggle) gEl.toggle.textContent = "Stop Grinder";
     if (gEl.btn) gEl.btn.classList.add("active");
-    if (gEl.progress) gEl.progress.textContent = `0 / ${grinder.max}`;
+    if (gEl.progress) gEl.progress.textContent = `${grinder.count} / ${grinder.max}`;
     grindNext();
   }
 
   function stopGrinder(completed = false) {
     grinder.running = false;
     clearTimeout(grinder.timer);
+    saveGrinderState();
     if (gEl.status) { gEl.status.textContent = completed ? "Done" : "Idle"; gEl.status.style.color = ""; }
     if (gEl.toggle) gEl.toggle.textContent = "Start Grinder";
     if (gEl.btn) gEl.btn.classList.remove("active");
@@ -359,8 +407,11 @@
 
   function toggleGrinder() { grinder.running ? stopGrinder() : startGrinder(); }
 
-  if (gEl.btn) gEl.btn.addEventListener("click", toggleGrinder);
-  if (gEl.toggle) gEl.toggle.addEventListener("click", toggleGrinder);
+  if (!IN_GRINDER_IFRAME) {
+    if (gEl.btn) gEl.btn.addEventListener("click", toggleGrinder);
+    if (gEl.toggle) gEl.toggle.addEventListener("click", toggleGrinder);
+    loadGrinderState();
+  }
 
   render();
 })();
